@@ -1,0 +1,1325 @@
+<!doctype html>
+<title>Режим: подсказчик</title>
+<meta name="description" content="Подскажет, идёт ли бодрствование/сон дочки по плану, или пора корректировать" />
+<style>
+  :root {
+    --bg: #F7F3EC;
+    --surface: #FFFFFF;
+    --surface-2: #FCFAF5;
+    --ink: #23252B;
+    --ink-soft: #6E7178;
+    --ink-faint: #A9ACB3;
+    --border: rgba(35, 37, 43, 0.10);
+    --shadow: rgba(35, 37, 43, 0.10);
+
+    --accent-awake: #C97A1E;
+    --accent-asleep: #4C5C9E;
+    --good: #3F8F5F;
+    --good-bg: rgba(63, 143, 95, 0.12);
+    --warning: #C1671F;
+    --warning-bg: rgba(193, 103, 31, 0.12);
+    --critical: #B93F3F;
+    --critical-bg: rgba(185, 63, 63, 0.13);
+
+    --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12141B;
+      --surface: #1B1E27;
+      --surface-2: #20232D;
+      --ink: #EEEFF3;
+      --ink-soft: #A6ABB6;
+      --ink-faint: #6A6F7A;
+      --border: rgba(255, 255, 255, 0.09);
+      --shadow: rgba(0, 0, 0, 0.4);
+
+      --accent-awake: #E3A748;
+      --accent-asleep: #7C8CD0;
+      --good: #63B586;
+      --good-bg: rgba(99, 181, 134, 0.16);
+      --warning: #E08A3E;
+      --warning-bg: rgba(224, 138, 62, 0.16);
+      --critical: #E27171;
+      --critical-bg: rgba(226, 113, 113, 0.16);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #12141B;
+    --surface: #1B1E27;
+    --surface-2: #20232D;
+    --ink: #EEEFF3;
+    --ink-soft: #A6ABB6;
+    --ink-faint: #6A6F7A;
+    --border: rgba(255, 255, 255, 0.09);
+    --shadow: rgba(0, 0, 0, 0.4);
+
+    --accent-awake: #E3A748;
+    --accent-asleep: #7C8CD0;
+    --good: #63B586;
+    --good-bg: rgba(99, 181, 134, 0.16);
+    --warning: #E08A3E;
+    --warning-bg: rgba(224, 138, 62, 0.16);
+    --critical: #E27171;
+    --critical-bg: rgba(226, 113, 113, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 20px 14px 60px;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 600;
+  }
+
+  .date {
+    font-size: 13px;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gear {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    cursor: pointer;
+    color: var(--ink-soft);
+    flex: none;
+  }
+  .gear:hover { color: var(--ink); }
+  .gear:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent-asleep);
+    outline-offset: 2px;
+  }
+
+  /* status card, wash tinted by phase */
+  [data-phase="awake"] { --phase-accent: var(--accent-awake); }
+  [data-phase="asleep"] { --phase-accent: var(--accent-asleep); }
+  [data-phase="night"] { --phase-accent: var(--accent-asleep); }
+
+  .status-card {
+    background:
+      linear-gradient(160deg, color-mix(in srgb, var(--phase-accent) 14%, var(--surface)) 0%, var(--surface) 65%);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 26px 22px 22px;
+    box-shadow: 0 10px 30px -18px var(--shadow);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    transition: background 0.6s ease;
+  }
+
+  .phase-icon { font-size: 30px; line-height: 1; }
+
+  .status-title {
+    font-family: var(--font-display);
+    font-size: clamp(20px, 6vw, 26px);
+    font-weight: 700;
+    margin: 2px 0 0;
+    text-wrap: balance;
+  }
+
+  .timer {
+    font-family: var(--font-display);
+    font-size: clamp(46px, 15vw, 66px);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    margin: 6px 0 2px;
+    color: var(--phase-accent);
+  }
+
+  .timer-edit-toggle {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--ink-faint);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    margin: -4px 0 2px;
+  }
+  .timer-edit-toggle:hover { color: var(--ink-soft); }
+
+  .timer-edit-panel {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: -4px 0 2px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+  .timer-edit-panel.open { display: flex; }
+  .timer-edit-panel input {
+    width: 46px;
+    text-align: center;
+    padding: 5px 4px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-body);
+  }
+  .timer-edit-panel button {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+    cursor: pointer;
+    flex: none;
+  }
+  .timer-edit-panel .t-save { color: var(--good); }
+  .timer-edit-panel .t-cancel { color: var(--critical); }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .status-pill.calm { background: var(--surface-2); color: var(--ink-soft); }
+  .status-pill.good { background: var(--good-bg); color: var(--good); }
+  .status-pill.bridge { background: var(--warning-bg); color: var(--warning); }
+  .status-pill.warning { background: var(--warning-bg); color: var(--warning); }
+  .status-pill.critical { background: var(--critical-bg); color: var(--critical); }
+  .status-pill.night { background: var(--surface-2); color: var(--accent-asleep); }
+
+  .day-note {
+    font-size: 12.5px;
+    color: var(--warning);
+    background: var(--warning-bg);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-top: -4px;
+  }
+
+  .ritual-note {
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  .status-msg {
+    font-size: 14.5px;
+    color: var(--ink-soft);
+    max-width: 34ch;
+    line-height: 1.45;
+    margin-top: 2px;
+  }
+
+  .table-ref-note {
+    font-size: 12px;
+    color: var(--ink-faint);
+    max-width: 34ch;
+    margin-top: -2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .status-pill.critical { animation: pulse 2.2s ease-in-out infinite; }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+
+  .primary-btn {
+    margin-top: 18px;
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    padding: 16px;
+    font-size: 17px;
+    font-weight: 700;
+    font-family: var(--font-body);
+    color: #fff;
+    background: var(--phase-accent);
+    cursor: pointer;
+    transition: filter 0.15s ease;
+  }
+  .primary-btn:hover { filter: brightness(1.06); }
+  .primary-btn:active { filter: brightness(0.94); }
+
+  .undo-link {
+    background: none;
+    border: none;
+    color: var(--ink-faint);
+    font-size: 12.5px;
+    margin-top: 10px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .undo-link:hover { color: var(--ink-soft); }
+  .undo-link:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    flex: 1 1 130px;
+  }
+  .chip-wide { flex-basis: 100%; }
+  .chip-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    font-weight: 600;
+  }
+  .chip-value {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    margin: 4px 2px 0;
+  }
+
+  .timeline {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+  }
+  .timeline-empty {
+    padding: 16px;
+    text-align: center;
+    color: var(--ink-faint);
+    font-size: 13.5px;
+  }
+  .t-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .t-row:last-child { border-bottom: none; }
+  .t-icon { font-size: 15px; flex: none; width: 18px; text-align: center; }
+  .t-range { font-variant-numeric: tabular-nums; color: var(--ink); flex: 1; }
+  .t-dur { color: var(--ink-soft); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .t-flag { font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+  .t-flag.good { background: var(--good-bg); color: var(--good); }
+  .t-flag.warning { background: var(--warning-bg); color: var(--warning); }
+  .t-time-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--ink-faint);
+  }
+  .t-time-btn:hover { color: var(--accent-asleep); text-decoration-color: var(--accent-asleep); }
+  .t-hint {
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    text-align: center;
+    padding: 6px 4px 2px;
+  }
+  .t-row-editing { gap: 8px; }
+  .t-time-input {
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 6px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .t-save, .t-cancel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+    cursor: pointer;
+    color: var(--ink);
+    flex: none;
+  }
+  .t-save { color: var(--good); }
+  .t-cancel { color: var(--critical); }
+
+  .settings-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .settings-panel.open { display: flex; }
+  .settings-panel h3 {
+    margin: 0;
+    font-size: 15px;
+    font-family: var(--font-display);
+  }
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .field-row label {
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+  .field-row input {
+    width: 74px;
+    text-align: right;
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-body);
+  }
+  .field-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    flex: none;
+    accent-color: var(--accent-asleep);
+  }
+  .field-row select {
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-family: var(--font-body);
+    max-width: 190px;
+  }
+  .table-ref {
+    margin: -4px 0 2px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 8px 10px;
+    line-height: 1.5;
+  }
+  .settings-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .btn-secondary, .btn-danger {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  .btn-danger { color: var(--critical); }
+
+  .field-row textarea {
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-family: var(--font-body);
+    resize: vertical;
+  }
+  .field-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field-col label { font-size: 13.5px; color: var(--ink-soft); }
+
+  .links-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    font-size: 13px;
+  }
+  .links-row button {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    font-family: var(--font-body);
+    font-size: 13px;
+    padding: 4px;
+  }
+  .links-row button:hover { color: var(--ink); }
+
+  .cheat-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .cheat-panel.open { display: flex; }
+  .cheat-panel h3 {
+    margin: 0;
+    font-size: 15px;
+    font-family: var(--font-display);
+  }
+  .cheat-block h4 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .cheat-block p, .cheat-block li {
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin: 0 0 3px;
+  }
+  .cheat-block ul { margin: 0; padding-left: 18px; }
+  .cheat-source {
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    margin-top: 2px;
+  }
+
+  .disclaimer {
+    font-size: 12px;
+    color: var(--ink-faint);
+    line-height: 1.5;
+    text-align: center;
+    padding: 0 8px;
+  }
+</style>
+
+<div class="app">
+  <header>
+    <div>
+      <div class="eyebrow">Режим · подсказчик</div>
+      <div class="date" id="dateLabel"></div>
+    </div>
+    <button class="gear" id="gearBtn" aria-label="Настройки норм" title="Настройки норм">⚙️</button>
+  </header>
+
+  <p class="day-note" id="dayNote" style="display:none;"></p>
+
+  <div class="status-card" id="statusCard" data-phase="awake">
+    <div class="phase-icon" id="phaseIcon">☀️</div>
+    <div class="status-title" id="statusTitle">Начните день</div>
+    <div class="timer" id="timer">00:00</div>
+    <button class="timer-edit-toggle" id="timerEditToggle" style="display:none;">✎ поправить время</button>
+    <div class="timer-edit-panel" id="timerEditPanel">
+      <input type="number" id="editH" min="0" max="23" inputmode="numeric">ч
+      <input type="number" id="editM" min="0" max="59" inputmode="numeric">мин
+      <button class="t-save" id="timerSaveBtn" title="Сохранить" aria-label="Сохранить">✓</button>
+      <button class="t-cancel" id="timerCancelBtn" title="Отмена" aria-label="Отмена">✕</button>
+    </div>
+    <span class="status-pill calm" id="statusPill">Готово к первой отметке</span>
+    <p class="status-msg" id="statusMsg">Отметьте, когда малышка проснулась утром — дальше подсказки пойдут сами.</p>
+    <p class="table-ref-note" id="tableRefNote" style="display:none;"></p>
+    <p class="ritual-note" id="ritualNote" style="display:none;"></p>
+    <button class="primary-btn" id="primaryBtn">Малышка проснулась</button>
+    <button class="undo-link" id="undoBtn" disabled>отменить последнюю отметку</button>
+  </div>
+
+  <div class="chips">
+    <div class="chip chip-wide">
+      <div class="chip-label">Сейчас</div>
+      <div class="chip-value" id="chipCurrent">—</div>
+    </div>
+    <div class="chip chip-wide">
+      <div class="chip-label">Уложить примерно</div>
+      <div class="chip-value" id="chipPutDown">—</div>
+    </div>
+    <div class="chip">
+      <div class="chip-label">Снов сегодня</div>
+      <div class="chip-value" id="chipNaps">0 / 2</div>
+    </div>
+    <div class="chip">
+      <div class="chip-label">Дневной сон, всего</div>
+      <div class="chip-value" id="chipSleep">0м</div>
+    </div>
+    <div class="chip">
+      <div class="chip-label">Ориентир на ночь</div>
+      <div class="chip-value" id="chipBedtime">—</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title">Сегодня</div>
+    <div class="timeline" id="timeline" style="margin-top:6px;">
+      <div class="timeline-empty">Пока пусто</div>
+    </div>
+    <p class="t-hint">Нажмите на время, если отметили с опозданием — можно поправить.</p>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel">
+    <h3>Нормы для настройки</h3>
+    <div class="field-row"><label>Возраст (таблица сна)</label>
+      <select id="s_age"></select>
+    </div>
+    <p class="table-ref" id="tableRef"></p>
+    <div class="field-row"><label>Дневных снов в день</label><input type="number" id="s_naps" min="1" max="8" step="1"></div>
+    <div class="field-row"><label>Бодрствование, от (мин)</label><input type="number" id="s_wwMin" min="10" step="5"></div>
+    <div class="field-row"><label>Бодрствование, до (мин)</label><input type="number" id="s_wwMax" min="10" step="5"></div>
+    <div class="field-row"><label>Использовать свою норму вместо таблицы</label><input type="checkbox" id="s_usePersonal"></div>
+    <div class="field-row"><label>Своя норма бодрствования (мин)</label><input type="number" id="s_personalWw" min="10" step="5"></div>
+    <p class="table-ref" id="personalRef"></p>
+    <div class="field-row"><label>Сон: рано оценивать, до (мин)</label><input type="number" id="s_napSoft" min="0" step="5"></div>
+    <div class="field-row"><label>Сон: будить после (мин)</label><input type="number" id="s_napCap" min="15" step="5"></div>
+    <div class="field-row"><label>Длина дня до сна ночью (ч)</label><input type="number" id="s_dayTarget" min="8" max="16" step="0.5"></div>
+    <div class="field-row"><label>«Мостик на сон», за (мин) до конца ВБ</label><input type="number" id="s_bridgeMin" min="0" max="60" step="5"></div>
+    <div class="field-col">
+      <label>Ваш ритуал перед сном</label>
+      <textarea id="s_ritual" placeholder="Например: подгузник → шторы → колыбельная"></textarea>
+    </div>
+    <div class="settings-actions">
+      <button class="btn-secondary" id="resetDefaultsBtn">К рекомендуемым</button>
+      <button class="btn-danger" id="resetDayBtn">Начать день заново</button>
+    </div>
+  </div>
+
+  <div class="links-row">
+    <button id="cheatToggle">📋 Шпаргалка из гайдов</button>
+  </div>
+
+  <div class="cheat-panel" id="cheatPanel">
+    <h3>Шпаргалка</h3>
+
+    <div class="cheat-block">
+      <h4>Мостик на сон</h4>
+      <p>Последние 10–15 минут бодрствования — не время для активных игр. Как только видите признаки усталости (трёт глаза/уши, «зависает», отворачивается от игрушек, каприз) — переходите на спокойные занятия и начинайте ритуал, не дожидаясь конца окна.</p>
+      <p class="cheat-source">Источник: «Мостик на сон (гайд)»</p>
+    </div>
+
+    <div class="cheat-block">
+      <h4>Правила безопасного сна</h4>
+      <ul>
+        <li>Температура в комнате 18–22°C, влажность 40–60%</li>
+        <li>Максимально темно (в идеале — светонепроницаемые шторы)</li>
+        <li>Белый шум ровный, негромкий, не у самой кроватки</li>
+        <li>До года — без подушки, одеяла, бортиков и игрушек в кроватке</li>
+      </ul>
+      <p class="cheat-source">Источник: «Здоровый сон»</p>
+    </div>
+
+    <div class="cheat-block">
+      <h4>Когда убирать дневной сон</h4>
+      <p>Сигналы, что пора переходить на меньшее число снов: несколько дней подряд не даёт себя уложить на один из снов, бодрствования сами растянулись дольше нормы для возраста, до ночного сна легко дотягивает без последнего сна.</p>
+      <p class="cheat-source">Источник: «Здоровый сон»</p>
+    </div>
+
+    <div class="cheat-block">
+      <h4>Методики самостоятельного засыпания</h4>
+      <ul>
+        <li><b>Вайсблут</b> — дать проплакаться самостоятельно</li>
+        <li><b>Фербер</b> — заходить проверять через увеличивающиеся интервалы</li>
+        <li><b>«Обнять и положить»</b> — успокаивать на руках, класть ещё не спящим</li>
+        <li><b>Пэнтли</b> — постепенно снижать своё участие в укладывании</li>
+        <li><b>«Стул» (Трейси Хогг)</b> — сидеть рядом, со временем отодвигая стул к двери</li>
+      </ul>
+      <p class="cheat-source">Источник: «Самостоятельное засыпание (гайд)» — методика выбирается осознанно, под темперамент ребёнка</p>
+    </div>
+
+    <div class="cheat-block">
+      <h4>Жёсткие ориентиры по времени</h4>
+      <ul>
+        <li>Утреннее пробуждение — не позже 9:00</li>
+        <li>Уход в ночной сон — в окне 18:00–21:00</li>
+      </ul>
+      <p class="cheat-source">Источник: «схема укладывания»</p>
+    </div>
+  </div>
+
+  <p class="disclaimer">Нормы взяты из «Таблицы сна» — официального бонусного материала интенсива «Режим» (@doctor_iureva). Выберите возраст дочки в настройках ⚙️ — поля ниже заполнятся автоматически, но их всегда можно подправить под то, что говорила лично ваша консультантка.</p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // "Таблица сна" — бонусный материал интенсива «Режим» (@doctor_iureva).
+  // Время бодрствования и снов — в минутах, ночной/суточный сон — в часах (min,max).
+  var AGE_TABLE = [
+    { key: "0-1m",   label: "До 1 месяца",     wwMin: 20,  wwMax: 50,  naps: 6, napMin: 15, napMax: 240, nightH: [8, 10],   totalH: [16, 20] },
+    { key: "1-2m",   label: "1–2 месяца",      wwMin: 50,  wwMax: 80,  naps: 5, napMin: 30, napMax: 120, nightH: [10, 12],  totalH: [14, 17] },
+    { key: "3m",     label: "3 месяца",        wwMin: 80,  wwMax: 100, naps: 4, napMin: 30, napMax: 120, nightH: [10, 12],  totalH: [14, 17] },
+    { key: "4m",     label: "4 месяца",        wwMin: 90,  wwMax: 120, naps: 4, napMin: 30, napMax: 120, nightH: [10, 12],  totalH: [14, 16] },
+    { key: "5m",     label: "5 месяцев",       wwMin: 105, wwMax: 135, naps: 3, napMin: 30, napMax: 120, nightH: [10, 12],  totalH: [13, 16] },
+    { key: "6-7m",   label: "6–7 месяцев",     wwMin: 150, wwMax: 180, naps: 3, napMin: 60, napMax: 120, nightH: [10, 12],  totalH: [13, 15] },
+    { key: "8-10m",  label: "8–10 месяцев",    wwMin: 180, wwMax: 225, naps: 2, napMin: 60, napMax: 120, nightH: [11, 12],  totalH: [13, 15] },
+    { key: "10-12m", label: "10–12 месяцев",   wwMin: 210, wwMax: 270, naps: 2, napMin: 60, napMax: 120, nightH: [11, 12],  totalH: [13, 14] },
+    { key: "12-18m", label: "12–18 месяцев",   wwMin: 240, wwMax: 330, naps: 2, napMin: 60, napMax: 120, nightH: [11, 12],  totalH: [12.5, 13] },
+    { key: "18m-2y", label: "18 мес – 2 года", wwMin: 240, wwMax: 360, naps: 1, napMin: 60, napMax: 120, nightH: [11, 12],  totalH: [12, 13] },
+    { key: "2y",     label: "2 года",          wwMin: 240, wwMax: 360, naps: 1, napMin: 60, napMax: 120, nightH: [11, 12],  totalH: [12, 13] },
+    { key: "3y",     label: "3 года",          wwMin: 300, wwMax: 360, naps: 1, napMin: 60, napMax: 120, nightH: [10, 11],  totalH: [12, 12] },
+    { key: "4-7y",   label: "4–7 лет",         wwMin: 360, wwMax: 360, naps: 1, napMin: 60, napMax: 120, nightH: [10, 11],  totalH: [10, 13] }
+  ];
+  function findAge(key) {
+    for (var i = 0; i < AGE_TABLE.length; i++) if (AGE_TABLE[i].key === key) return AGE_TABLE[i];
+    return AGE_TABLE[6];
+  }
+
+  var DEFAULT_AGE = findAge("8-10m");
+  var DEFAULT_SETTINGS = {
+    ageKey: DEFAULT_AGE.key,
+    naps: DEFAULT_AGE.naps,
+    wwMin: DEFAULT_AGE.wwMin,
+    wwMax: DEFAULT_AGE.wwMax,
+    napSoft: 20,
+    napCap: DEFAULT_AGE.napMax,
+    dayTarget: 12,
+    bridgeMin: 15,
+    ritual: "",
+    usePersonal: true,
+    personalWw: 210
+  };
+  var MORNING_CUTOFF_MIN = 9 * 60;
+  var BEDTIME_WINDOW_MIN = [18 * 60, 21 * 60];
+  function minutesOfDay(d) { return d.getHours() * 60 + d.getMinutes(); }
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function todayStr(d) {
+    d = d || new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function timeStr(iso) {
+    var d = new Date(iso);
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function fmtMinutes(mins) {
+    mins = Math.max(0, Math.round(mins));
+    var h = Math.floor(mins / 60), m = mins % 60;
+    if (h === 0) return m + "м";
+    if (m === 0) return h + "ч";
+    return h + "ч " + m + "м";
+  }
+  function fmtTimer(mins) {
+    var totalSec = Math.max(0, Math.round(mins * 60));
+    var h = Math.floor(totalSec / 3600);
+    var m = Math.floor((totalSec % 3600) / 60);
+    var s = totalSec % 60;
+    if (h > 0) return h + ":" + pad(m) + ":" + pad(s);
+    return pad(m) + ":" + pad(s);
+  }
+
+  function loadSettings() {
+    try {
+      var raw = localStorage.getItem("rezhim_settings");
+      if (!raw) return Object.assign({}, DEFAULT_SETTINGS);
+      var parsed = JSON.parse(raw);
+      return Object.assign({}, DEFAULT_SETTINGS, parsed);
+    } catch (e) { return Object.assign({}, DEFAULT_SETTINGS); }
+  }
+  function saveSettings(s) {
+    localStorage.setItem("rezhim_settings", JSON.stringify(s));
+  }
+  function logKey(dateStr) { return "rezhim_log_" + dateStr; }
+  function loadLog(dateStr) {
+    try {
+      var raw = localStorage.getItem(logKey(dateStr));
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) { return []; }
+  }
+  function saveLog(dateStr, log) {
+    localStorage.setItem(logKey(dateStr), JSON.stringify(log));
+  }
+
+  var settings = loadSettings();
+  var currentDate = todayStr();
+  var log = loadLog(currentDate);
+  var editingIndex = null;
+
+  var els = {
+    dateLabel: document.getElementById("dateLabel"),
+    gearBtn: document.getElementById("gearBtn"),
+    statusCard: document.getElementById("statusCard"),
+    phaseIcon: document.getElementById("phaseIcon"),
+    statusTitle: document.getElementById("statusTitle"),
+    timer: document.getElementById("timer"),
+    statusPill: document.getElementById("statusPill"),
+    statusMsg: document.getElementById("statusMsg"),
+    primaryBtn: document.getElementById("primaryBtn"),
+    undoBtn: document.getElementById("undoBtn"),
+    chipNaps: document.getElementById("chipNaps"),
+    chipSleep: document.getElementById("chipSleep"),
+    chipBedtime: document.getElementById("chipBedtime"),
+    chipPutDown: document.getElementById("chipPutDown"),
+    chipCurrent: document.getElementById("chipCurrent"),
+    timeline: document.getElementById("timeline"),
+    settingsPanel: document.getElementById("settingsPanel"),
+    resetDefaultsBtn: document.getElementById("resetDefaultsBtn"),
+    resetDayBtn: document.getElementById("resetDayBtn"),
+    dayNote: document.getElementById("dayNote"),
+    ritualNote: document.getElementById("ritualNote"),
+    tableRefNote: document.getElementById("tableRefNote"),
+    cheatToggle: document.getElementById("cheatToggle"),
+    cheatPanel: document.getElementById("cheatPanel"),
+    timerEditToggle: document.getElementById("timerEditToggle"),
+    timerEditPanel: document.getElementById("timerEditPanel"),
+    editH: document.getElementById("editH"),
+    editM: document.getElementById("editM"),
+    timerSaveBtn: document.getElementById("timerSaveBtn"),
+    timerCancelBtn: document.getElementById("timerCancelBtn")
+  };
+  var editingTimer = false;
+
+  var settingFields = {
+    s_naps: "naps", s_wwMin: "wwMin", s_wwMax: "wwMax",
+    s_napSoft: "napSoft", s_napCap: "napCap", s_dayTarget: "dayTarget",
+    s_bridgeMin: "bridgeMin", s_personalWw: "personalWw"
+  };
+
+  var ageSelect = document.getElementById("s_age");
+  AGE_TABLE.forEach(function (a) {
+    var opt = document.createElement("option");
+    opt.value = a.key;
+    opt.textContent = a.label;
+    ageSelect.appendChild(opt);
+  });
+
+  function renderTableRef() {
+    var a = findAge(settings.ageKey);
+    document.getElementById("tableRef").textContent =
+      "По таблице: ВБ " + fmtMinutes(a.wwMin) + "–" + fmtMinutes(a.wwMax) +
+      " · снов " + a.naps + " по " + fmtMinutes(a.napMin) + "–" + fmtMinutes(a.napMax) +
+      " · ночь " + a.nightH[0] + "–" + a.nightH[1] + "ч · всего " + a.totalH[0] + "–" + a.totalH[1] + "ч/сутки";
+  }
+
+  function renderPersonalRef() {
+    var v = parseFloat(document.getElementById("s_personalWw").value);
+    document.getElementById("personalRef").textContent = isNaN(v) ? "" : "≈ " + fmtMinutes(v);
+  }
+
+  function fillSettingsForm() {
+    ageSelect.value = settings.ageKey;
+    Object.keys(settingFields).forEach(function (id) {
+      document.getElementById(id).value = settings[settingFields[id]];
+    });
+    document.getElementById("s_ritual").value = settings.ritual || "";
+    document.getElementById("s_usePersonal").checked = !!settings.usePersonal;
+    renderTableRef();
+    renderPersonalRef();
+  }
+  function readSettingsForm() {
+    var next = {
+      ageKey: ageSelect.value,
+      ritual: document.getElementById("s_ritual").value,
+      usePersonal: document.getElementById("s_usePersonal").checked
+    };
+    Object.keys(settingFields).forEach(function (id) {
+      var v = parseFloat(document.getElementById(id).value);
+      next[settingFields[id]] = isNaN(v) ? DEFAULT_SETTINGS[settingFields[id]] : v;
+    });
+    return next;
+  }
+
+  function buildSegments() {
+    var segs = [];
+    for (var i = 0; i < log.length; i++) {
+      var cur = log[i];
+      var next = log[i + 1];
+      segs.push({
+        type: cur.type === "wake" ? "awake" : "asleep",
+        start: cur.t,
+        end: next ? next.t : null
+      });
+    }
+    return segs;
+  }
+
+  function render() {
+    var now = new Date();
+    if (todayStr(now) !== currentDate) {
+      currentDate = todayStr(now);
+      log = loadLog(currentDate);
+      editingIndex = null;
+      editingTimer = false;
+    }
+    els.dateLabel.textContent = now.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+
+    var segs = buildSegments();
+    var completedNaps = 0;
+    for (var i = 0; i < segs.length; i++) {
+      if (segs[i].type === "asleep" && segs[i].end) completedNaps++;
+    }
+
+    var totalSleepMin = 0;
+    segs.forEach(function (s) {
+      if (s.type === "asleep") {
+        var end = s.end ? new Date(s.end) : now;
+        totalSleepMin += (end - new Date(s.start)) / 60000;
+      }
+    });
+
+    // reset undo state
+    els.undoBtn.disabled = log.length === 0;
+
+    if (segs.length > 0) {
+      var firstWakeMin = minutesOfDay(new Date(segs[0].start));
+      if (firstWakeMin > MORNING_CUTOFF_MIN) {
+        els.dayNote.style.display = "block";
+        els.dayNote.textContent = "Подъём сегодня позже 9:00 — по «схеме укладывания» старайтесь будить не позже этого времени.";
+      } else {
+        els.dayNote.style.display = "none";
+      }
+    } else {
+      els.dayNote.style.display = "none";
+    }
+
+    if (segs.length === 0) {
+      els.statusCard.setAttribute("data-phase", "awake");
+      els.phaseIcon.textContent = "🌅";
+      els.statusTitle.textContent = "Начните день";
+      els.timer.textContent = "—:—";
+      setPill("calm", "Готово к первой отметке");
+      els.statusMsg.textContent = "Отметьте, когда малышка проснулась утром — дальше подсказки пойдут сами.";
+      els.primaryBtn.textContent = "Малышка проснулась";
+      els.chipNaps.textContent = "0 / " + settings.naps;
+      els.chipSleep.textContent = "0м";
+      els.chipBedtime.textContent = "—";
+      els.chipPutDown.textContent = "—";
+      els.chipCurrent.textContent = "—";
+      els.tableRefNote.style.display = "none";
+      els.ritualNote.style.display = "none";
+      els.timerEditToggle.style.display = "none";
+      els.timerEditPanel.classList.remove("open");
+      renderTimeline(segs);
+      return;
+    }
+
+    var last = segs[segs.length - 1];
+    var elapsedMin = (now - new Date(last.start)) / 60000;
+    var isLastWw = completedNaps >= settings.naps;
+
+    if (last.type === "awake") {
+      els.chipCurrent.textContent = "☀️ Бодрствует " + fmtMinutes(elapsedMin);
+    } else if (isLastWw) {
+      els.chipCurrent.textContent = "🌙 Ночной сон " + fmtMinutes(elapsedMin);
+    } else {
+      els.chipCurrent.textContent = "😴 Спит " + fmtMinutes(elapsedMin);
+    }
+
+    if (editingTimer) {
+      els.timerEditToggle.style.display = "none";
+      els.timerEditPanel.classList.add("open");
+    } else {
+      els.timerEditToggle.style.display = "inline-block";
+      els.timerEditToggle.textContent = "✎ поправить, сколько уже " + (last.type === "awake" ? "бодрствует" : "спит");
+      els.timerEditPanel.classList.remove("open");
+    }
+
+    if (last.type === "awake") {
+      els.statusCard.setAttribute("data-phase", "awake");
+      els.phaseIcon.textContent = "☀️";
+      els.statusTitle.textContent = isLastWw ? "Бодрствует перед ночью" : "Бодрствует";
+      els.timer.textContent = fmtTimer(elapsedMin);
+      var range = [settings.wwMin, settings.wwMax];
+      var usePersonal = !!settings.usePersonal;
+      var effectiveMax = usePersonal ? settings.personalWw : range[1];
+      var bridgeStart = effectiveMax - settings.bridgeMin;
+      var wakeStart = new Date(last.start);
+
+      if (usePersonal) {
+        var pd = new Date(wakeStart.getTime() + effectiveMax * 60000);
+        els.chipPutDown.textContent = "≈" + pad(pd.getHours()) + ":" + pad(pd.getMinutes());
+        els.tableRefNote.style.display = "block";
+        els.tableRefNote.textContent = "Справочно по таблице: " + fmtMinutes(range[0]) + "–" + fmtMinutes(range[1]);
+      } else {
+        var putDownFrom = new Date(wakeStart.getTime() + range[0] * 60000);
+        var putDownTo = new Date(wakeStart.getTime() + range[1] * 60000);
+        els.chipPutDown.textContent = pad(putDownFrom.getHours()) + ":" + pad(putDownFrom.getMinutes()) +
+          "–" + pad(putDownTo.getHours()) + ":" + pad(putDownTo.getMinutes());
+        els.tableRefNote.style.display = "none";
+      }
+
+      if (elapsedMin < range[0] - 15) {
+        setPill("calm", "Ещё рано укладывать");
+        els.statusMsg.textContent = "По таблице бодрствование в этом возрасте " + fmtMinutes(range[0]) + "–" + fmtMinutes(range[1]) + ".";
+        els.ritualNote.style.display = "none";
+      } else if (elapsedMin < bridgeStart) {
+        setPill("good", "Всё по плану");
+        if (usePersonal) {
+          els.statusMsg.textContent = "Ваша обычная норма — " + fmtMinutes(effectiveMax) + ". Осталось примерно " + fmtMinutes(bridgeStart - elapsedMin) + " до «мостика».";
+        } else {
+          els.statusMsg.textContent = "Можно укладывать в любой момент в этом окне.";
+        }
+        els.ritualNote.style.display = "none";
+      } else if (elapsedMin <= effectiveMax) {
+        setPill("bridge", "Мостик на сон");
+        var bridgeMsg = "Ищите признаки усталости — трёт глаза/уши, «зависает», каприз. Переходите на спокойные занятия и начинайте ритуал, не дожидаясь конца окна.";
+        if (usePersonal) {
+          bridgeMsg += " До вашей нормы (" + fmtMinutes(effectiveMax) + ") осталось ~" + fmtMinutes(effectiveMax - elapsedMin) + ".";
+        }
+        els.statusMsg.textContent = bridgeMsg;
+        if (settings.ritual) {
+          els.ritualNote.style.display = "block";
+          els.ritualNote.textContent = "🗒 Ваш ритуал: " + settings.ritual;
+        } else {
+          els.ritualNote.style.display = "none";
+        }
+      } else {
+        var over = elapsedMin - effectiveMax;
+        setPill("critical", "Пора укладывать");
+        if (usePersonal) {
+          els.statusMsg.textContent = "Уже дольше вашей обычной нормы (" + fmtMinutes(effectiveMax) + ") на " + fmtMinutes(over) + " — пора укладывать.";
+        } else {
+          els.statusMsg.textContent = "Бодрствование затянулось на " + fmtMinutes(over) + " сверх нормы — велик риск перегула.";
+        }
+        if (settings.ritual) {
+          els.ritualNote.style.display = "block";
+          els.ritualNote.textContent = "🗒 Ваш ритуал: " + settings.ritual;
+        } else {
+          els.ritualNote.style.display = "none";
+        }
+      }
+      els.primaryBtn.textContent = isLastWw ? "Уложила на ночь" : "Уложила спать";
+    } else {
+      els.chipPutDown.textContent = "—";
+      els.tableRefNote.style.display = "none";
+      if (isLastWw) {
+        els.statusCard.setAttribute("data-phase", "night");
+        els.phaseIcon.textContent = "🌙";
+        els.statusTitle.textContent = "Ночной сон";
+        els.timer.textContent = fmtTimer(elapsedMin);
+        setPill("night", "Спокойной ночи");
+        var bedtimeMin = minutesOfDay(new Date(last.start));
+        if (bedtimeMin < BEDTIME_WINDOW_MIN[0] || bedtimeMin > BEDTIME_WINDOW_MIN[1]) {
+          els.statusMsg.textContent = "Отход ко сну был вне окна 18:00–21:00 — по «схеме укладывания» это может повлиять на ночь. Отметьте, когда проснётся утром.";
+        } else {
+          els.statusMsg.textContent = "Отметьте, когда проснётся утром — день начнётся заново.";
+        }
+        els.ritualNote.style.display = "none";
+        els.primaryBtn.textContent = "Проснулась утром";
+      } else {
+        els.statusCard.setAttribute("data-phase", "asleep");
+        els.phaseIcon.textContent = "😴";
+        els.statusTitle.textContent = "Сон " + (completedNaps + 1) + " из " + settings.naps;
+        els.timer.textContent = fmtTimer(elapsedMin);
+        els.ritualNote.style.display = "none";
+
+        if (elapsedMin < settings.napSoft) {
+          setPill("calm", "Только уснула");
+          els.statusMsg.textContent = "Рано делать выводы, дайте ей задремать.";
+        } else if (elapsedMin <= settings.napCap) {
+          setPill("good", "Сон идёт по плану");
+          els.statusMsg.textContent = "Пока укладывается в норму — можно не будить.";
+        } else {
+          var overNap = elapsedMin - settings.napCap;
+          setPill("critical", "Пора будить");
+          els.statusMsg.textContent = "Уже дольше " + fmtMinutes(settings.napCap) + " на " + fmtMinutes(overNap) + " — по правилу «не больше двух часов» пора будить.";
+        }
+        els.primaryBtn.textContent = "Проснулась";
+      }
+    }
+
+    els.chipNaps.textContent = completedNaps + " / " + settings.naps + (last.type === "asleep" && !isLastWw ? " · идёт" : "");
+    els.chipSleep.textContent = fmtMinutes(totalSleepMin);
+
+    var firstWake = new Date(segs[0].start);
+    var bedtime = new Date(firstWake.getTime() + settings.dayTarget * 60 * 60000);
+    els.chipBedtime.textContent = pad(bedtime.getHours()) + ":" + pad(bedtime.getMinutes());
+
+    if (editingIndex === null) renderTimeline(segs);
+  }
+
+  function setPill(level, text) {
+    els.statusPill.className = "status-pill " + level;
+    els.statusPill.textContent = text;
+  }
+
+  function renderTimeline(segs) {
+    if (segs.length === 0) {
+      els.timeline.innerHTML = '<div class="timeline-empty">Пока пусто</div>';
+      return;
+    }
+    var html = "";
+    segs.forEach(function (s, i) {
+      var icon = s.type === "awake" ? "☀️" : "😴";
+
+      if (i === editingIndex) {
+        html += '<div class="t-row t-row-editing"><span class="t-icon">' + icon + '</span>' +
+          '<input type="time" class="t-time-input" data-time-input="' + i + '" value="' + timeStr(s.start) + '">' +
+          '<button class="t-save" data-save-idx="' + i + '" title="Сохранить" aria-label="Сохранить">✓</button>' +
+          '<button class="t-cancel" data-cancel-idx="' + i + '" title="Отмена" aria-label="Отмена">✕</button>' +
+          '</div>';
+        return;
+      }
+
+      var startT = timeStr(s.start);
+      var endT = s.end ? timeStr(s.end) : "сейчас";
+      var durMin = ((s.end ? new Date(s.end) : new Date()) - new Date(s.start)) / 60000;
+      var flag = "";
+      if (s.type === "asleep" && s.end && durMin > settings.napCap) {
+        flag = '<span class="t-flag warning">долгий</span>';
+      } else if (s.end) {
+        flag = '<span class="t-flag good">ок</span>';
+      }
+      html += '<div class="t-row"><span class="t-icon">' + icon + '</span>' +
+        '<span class="t-range"><button class="t-time-btn" data-edit-idx="' + i + '">' + startT + '</button>–' + endT + '</span>' +
+        '<span class="t-dur">' + fmtMinutes(durMin) + '</span>' + flag + '</div>';
+    });
+    els.timeline.innerHTML = html;
+    if (editingIndex !== null) {
+      var input = els.timeline.querySelector('[data-time-input="' + editingIndex + '"]');
+      if (input) input.focus();
+    }
+  }
+
+  function applyTimeEdit(idx, hhmm) {
+    var parts = hhmm.split(":");
+    var h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m)) return;
+    var orig = new Date(log[idx].t);
+    var next = new Date(orig.getFullYear(), orig.getMonth(), orig.getDate(), h, m, 0, 0);
+    log[idx].t = next.toISOString();
+    saveLog(currentDate, log);
+  }
+
+  els.timeline.addEventListener("click", function (e) {
+    var editBtn = e.target.closest("[data-edit-idx]");
+    if (editBtn) {
+      editingIndex = parseInt(editBtn.getAttribute("data-edit-idx"), 10);
+      renderTimeline(buildSegments());
+      return;
+    }
+    var saveBtn = e.target.closest("[data-save-idx]");
+    if (saveBtn) {
+      var idx = parseInt(saveBtn.getAttribute("data-save-idx"), 10);
+      var input = els.timeline.querySelector('[data-time-input="' + idx + '"]');
+      if (input && input.value) applyTimeEdit(idx, input.value);
+      editingIndex = null;
+      render();
+      return;
+    }
+    var cancelBtn = e.target.closest("[data-cancel-idx]");
+    if (cancelBtn) {
+      editingIndex = null;
+      renderTimeline(buildSegments());
+      return;
+    }
+  });
+
+  els.timeline.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    var input = e.target.closest("[data-time-input]");
+    if (!input) return;
+    e.preventDefault();
+    var idx = parseInt(input.getAttribute("data-time-input"), 10);
+    if (e.key === "Enter") {
+      if (input.value) applyTimeEdit(idx, input.value);
+      editingIndex = null;
+      render();
+    } else {
+      editingIndex = null;
+      renderTimeline(buildSegments());
+    }
+  });
+
+  els.primaryBtn.addEventListener("click", function () {
+    var now = new Date().toISOString();
+    var nextType = log.length === 0 ? "wake" : (log[log.length - 1].type === "wake" ? "sleep" : "wake");
+    log.push({ t: now, type: nextType });
+    saveLog(currentDate, log);
+    editingIndex = null;
+    editingTimer = false;
+    render();
+  });
+
+  els.undoBtn.addEventListener("click", function () {
+    if (log.length === 0) return;
+    log.pop();
+    saveLog(currentDate, log);
+    editingIndex = null;
+    editingTimer = false;
+    render();
+  });
+
+  els.gearBtn.addEventListener("click", function () {
+    els.settingsPanel.classList.toggle("open");
+    if (els.settingsPanel.classList.contains("open")) fillSettingsForm();
+  });
+
+  ageSelect.addEventListener("change", function () {
+    var a = findAge(ageSelect.value);
+    document.getElementById("s_naps").value = a.naps;
+    document.getElementById("s_wwMin").value = a.wwMin;
+    document.getElementById("s_wwMax").value = a.wwMax;
+    document.getElementById("s_napCap").value = a.napMax;
+    document.getElementById("s_personalWw").value = a.wwMax;
+    renderTableRef();
+    renderPersonalRef();
+    settings = readSettingsForm();
+    saveSettings(settings);
+    render();
+  });
+
+  Object.keys(settingFields).forEach(function (id) {
+    document.getElementById(id).addEventListener("change", function () {
+      settings = readSettingsForm();
+      saveSettings(settings);
+      render();
+    });
+  });
+
+  document.getElementById("s_ritual").addEventListener("change", function () {
+    settings = readSettingsForm();
+    saveSettings(settings);
+    render();
+  });
+
+  document.getElementById("s_usePersonal").addEventListener("change", function () {
+    settings = readSettingsForm();
+    saveSettings(settings);
+    render();
+  });
+
+  document.getElementById("s_personalWw").addEventListener("input", renderPersonalRef);
+
+  els.cheatToggle.addEventListener("click", function () {
+    els.cheatPanel.classList.toggle("open");
+  });
+
+  els.timerEditToggle.addEventListener("click", function () {
+    if (log.length === 0) return;
+    var segs = buildSegments();
+    var last = segs[segs.length - 1];
+    var elapsedMin = (new Date() - new Date(last.start)) / 60000;
+    var h = Math.floor(elapsedMin / 60);
+    var m = Math.round(elapsedMin % 60);
+    if (m === 60) { h += 1; m = 0; }
+    els.editH.value = h;
+    els.editM.value = m;
+    editingTimer = true;
+    render();
+    els.editH.focus();
+  });
+
+  function closeTimerEdit() {
+    editingTimer = false;
+    render();
+  }
+
+  els.timerCancelBtn.addEventListener("click", closeTimerEdit);
+
+  els.timerSaveBtn.addEventListener("click", function () {
+    var h = parseInt(els.editH.value, 10);
+    var m = parseInt(els.editM.value, 10);
+    if (isNaN(h)) h = 0;
+    if (isNaN(m)) m = 0;
+    var totalMin = h * 60 + m;
+    if (log.length > 0 && totalMin >= 0) {
+      var idx = log.length - 1;
+      log[idx].t = new Date(Date.now() - totalMin * 60000).toISOString();
+      saveLog(currentDate, log);
+    }
+    editingTimer = false;
+    render();
+  });
+
+  els.resetDefaultsBtn.addEventListener("click", function () {
+    settings = Object.assign({}, DEFAULT_SETTINGS);
+    saveSettings(settings);
+    fillSettingsForm();
+    render();
+  });
+
+  els.resetDayBtn.addEventListener("click", function () {
+    if (!confirm("Стереть отметки за сегодня и начать день заново?")) return;
+    log = [];
+    saveLog(currentDate, log);
+    editingIndex = null;
+    editingTimer = false;
+    render();
+  });
+
+  render();
+  setInterval(render, 15000);
+})();
+</script>
