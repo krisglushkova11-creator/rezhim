@@ -636,7 +636,7 @@
     <div class="timeline" id="timeline" style="margin-top:6px;">
       <div class="timeline-empty">Пока пусто</div>
     </div>
-    <p class="t-hint">Нажмите на время, если отметили с опозданием — можно поправить.</p>
+    <p class="t-hint">Нажмите на начало или на конец — можно поправить любое время, если отметили с опозданием.</p>
   </div>
 
   <div class="settings-panel" id="settingsPanel">
@@ -1134,6 +1134,9 @@
 
       var startT = timeStr(s.start);
       var endT = s.end ? timeStr(s.end) : "сейчас";
+      var endHtml = s.end
+        ? '<button class="t-time-btn" data-edit-idx="' + (i + 1) + '">' + endT + '</button>'
+        : endT;
       var durMin = ((s.end ? new Date(s.end) : new Date()) - new Date(s.start)) / 60000;
       var flag = "";
       if (s.type === "asleep" && s.end && durMin > settings.napCap) {
@@ -1142,7 +1145,7 @@
         flag = '<span class="t-flag good">ок</span>';
       }
       html += '<div class="t-row"><span class="t-icon">' + icon + '</span>' +
-        '<span class="t-range"><button class="t-time-btn" data-edit-idx="' + i + '">' + startT + '</button>–' + endT + '</span>' +
+        '<span class="t-range"><button class="t-time-btn" data-edit-idx="' + i + '">' + startT + '</button>–' + endHtml + '</span>' +
         '<span class="t-dur">' + fmtMinutes(durMin) + '</span>' + flag + '</div>';
     });
     els.timeline.innerHTML = html;
